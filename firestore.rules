@@ -1,0 +1,261 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'drdhrubo3429@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'avatarUrl', 'language', 'interests',
+          'ageVerified', 'acceptedRules', 'dailyMinutesUsed', 'dailyMinutesLimit',
+          'coins', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'avatarUrl', 'language', 'interests',
+          'ageVerified', 'acceptedRules', 'dailyMinutesUsed', 'dailyMinutesLimit',
+          'coins', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 300 &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 32 &&
+        data.interests is list && data.interests.size() >= 1 && data.interests.size() <= 3 &&
+        data.interests[0] is string && data.interests[0].size() >= 2 && data.interests[0].size() <= 40 &&
+        data.ageVerified is bool && data.ageVerified == true &&
+        data.acceptedRules is bool && data.acceptedRules == true &&
+        data.dailyMinutesUsed is number && data.dailyMinutesUsed >= 0 && data.dailyMinutesUsed <= 1440 &&
+        data.dailyMinutesLimit is number && data.dailyMinutesLimit >= 15 && data.dailyMinutesLimit <= 1440 &&
+        data.coins is number && data.coins >= 0 && data.coins <= 1000000 &&
+        data.status in ['active', 'banned'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'birthYear', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'birthYear', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.birthYear is number && data.birthYear >= 1900 && data.birthYear <= 2008 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserBlock(data) {
+      return data.keys().hasAll(['blockedUid', 'reason', 'createdAt']) &&
+        data.keys().hasOnly(['blockedUid', 'reason', 'createdAt']) &&
+        isValidId(data.blockedUid) &&
+        data.reason is string && data.reason.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'reportId', 'reporterUid', 'reportedUid', 'reportedName', 'callRoomId',
+          'reason', 'details', 'autoFlagSeverity', 'status', 'moderatorNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportId', 'reporterUid', 'reportedUid', 'reportedName', 'callRoomId',
+          'reason', 'details', 'autoFlagSeverity', 'status', 'moderatorNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.reportId) &&
+        isValidId(data.reporterUid) &&
+        isValidId(data.reportedUid) &&
+        data.reportedName is string && data.reportedName.size() >= 1 && data.reportedName.size() <= 60 &&
+        data.callRoomId is string && data.callRoomId.size() >= 1 && data.callRoomId.size() <= 128 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 80 &&
+        data.details is string && data.details.size() <= 500 &&
+        data.autoFlagSeverity in ['none', 'low', 'high'] &&
+        data.status in ['pending', 'actioned', 'dismissed'] &&
+        data.moderatorNote is string && data.moderatorNote.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBanRecord(data) {
+      return data.keys().hasAll(['uid', 'reason', 'reportId', 'bannedByUid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'reason', 'reportId', 'bannedByUid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300 &&
+        data.reportId is string && data.reportId.size() <= 128 &&
+        isValidId(data.bannedByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWaitlistEntry(data) {
+      return data.keys().hasAll(['email', 'region', 'language', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'region', 'language', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.region is string && data.region.size() >= 2 && data.region.size() <= 60 &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().status == 'active' &&
+        incoming().dailyMinutesUsed == 0 &&
+        incoming().dailyMinutesLimit == 30 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedEmail() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().status == 'active' &&
+            incoming().status == existing().status &&
+            incoming().dailyMinutesLimit == existing().dailyMinutesLimit &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'avatarUrl', 'language', 'interests',
+              'dailyMinutesUsed', 'coins', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedEmail() && isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isVerifiedEmail() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidPrivateInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedEmail() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'birthYear', 'updatedAt']);
+        allow delete: if isVerifiedEmail() && isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+      }
+
+      match /blocks/{blockedUid} {
+        allow get: if isValidId(userId) && isValidId(blockedUid) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerifiedEmail() &&
+          isValidId(userId) &&
+          isValidId(blockedUid) &&
+          isOwner(userId) &&
+          isValidUserBlock(incoming()) &&
+          incoming().blockedUid == blockedUid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedEmail() && isValidId(userId) && isValidId(blockedUid) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (isAdmin() || existing().reporterUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.reporterUid == request.auth.uid);
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().reportId == reportId &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().moderatorNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().reportId == existing().reportId &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().reportedUid == existing().reportedUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'moderatorNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    match /bans/{bannedUid} {
+      allow get: if isSignedIn() && isValidId(bannedUid) && (isOwner(bannedUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(bannedUid) &&
+        isValidBanRecord(incoming()) &&
+        incoming().uid == bannedUid &&
+        incoming().bannedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(bannedUid);
+    }
+
+    match /waitlist/{entryId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(entryId) &&
+        isValidWaitlistEntry(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(entryId);
+    }
+  }
+}

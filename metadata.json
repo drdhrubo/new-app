@@ -1,0 +1,11 @@
+{
+  "name": "Gademeet",
+  "description": "Safety-first, 18+ moderated video-chat platform pairing people by shared interests and language practice.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
